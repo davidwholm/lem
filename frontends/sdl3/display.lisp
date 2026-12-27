@@ -655,11 +655,18 @@ the row, which is otherwise the editor's background, as Zed divides panes."
                                 :color (lem-core:attribute-background-color
                                         (lem:ensure-attribute 'lem:modeline-inactive)))))
 
+(defun resolve-font-file (family style)
+  (or #+darwin (lem-darwin/fonts:find-font-file family style)
+      (lem-if:get-font-by-name-and-style family style)))
+
 (defun variable-pitch-font-file ()
   "Return the proportional font file to open: the :sdl3-variable-pitch-font
-config if set, otherwise the first of *variable-pitch-font-candidates* that
+config (path or family name), otherwise the first of *variable-pitch-font-candidates* that
 exists, or NIL."
-  (or (lem:config :sdl3-variable-pitch-font)
+  (or (let ((font (lem:config :sdl3-variable-pitch-font)))
+        (when font
+          (or (probe-file font)
+              (and (stringp font) (ignore-errors (resolve-font-file font "Regular"))))))
       (find-if #'probe-file *variable-pitch-font-candidates*)))
 
 (defun display-variable-pitch-font (display)
@@ -722,5 +729,5 @@ pixels, falling back to a cell for a character it has no glyph for."
   (lem-sdl3/display:change-font
     (lem-sdl3/display:current-display)
     (lem-sdl3/font:make-font-config
-      :latin-normal-file (lem-if:get-font-by-name-and-style font-name "Regular")
-      :latin-bold-file (lem-if:get-font-by-name-and-style font-name "Bold"))))
+      :latin-normal-file (resolve-font-file font-name "Regular")
+      :latin-bold-file (resolve-font-file font-name "Bold"))))
