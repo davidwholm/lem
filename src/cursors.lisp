@@ -111,6 +111,8 @@ mark, so it returns that mark's point."
     (assert (not (eq point (buffer-point buffer))))
     ;; (assert (find point (buffer-fake-cursors buffer)))
     (alexandria:deletef (buffer-fake-cursors buffer) point)
+    (alexandria:when-let ((anchor (mark-point (cursor-mark point))))
+      (delete-point anchor))
     (delete-point point)
     (alexandria:when-let ((yank-start (cursor-yank-start point)))
       (delete-point yank-start))

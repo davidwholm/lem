@@ -178,9 +178,26 @@ Supported modes include: c-mode with clang-format, go-mode with gofmt, js-mode a
 | [compare-windows](https://github.com/lem-project/lem/blob/main/src/commands/window.lisp#L308)                  |                |                                                                       |
 
 ## Multiple-Cursors
-| Command                                                                                                         | Key bindings | Documentation                                               |
-|-----------------------------------------------------------------------------------------------------------------|--------------|-------------------------------------------------------------|
-| [add-cursors-to-next-line](https://github.com/lem-project/lem/blob/main/src/commands/multiple-cursors.lisp#L10) | M-C          | Duplicates the cursor under the currently existing cursors. |
+
+Select text first to limit matching to a region. With one cursor and no active region,
+select, split and line commands operate on the whole buffer. For example, use
+`C-x m s`, enter a regular expression, then press `C-x m c` and type a replacement
+at every match. Press `C-g` to leave multiple-cursor editing.
+
+| Command | Key bindings | Documentation |
+|---|---|---|
+| add-cursors-to-next-line | M-C | Add a cursor on the next line. |
+| select-matches | C-x m s | Select nonempty regex matches within each selection. |
+| split-selections | C-x m S | Split selections at regex matches, excluding separators. |
+| select-lines | C-x m l | Select each nonempty line. |
+| keep-matching-selections | C-x m k | Keep selections matching a regex. |
+| reject-matching-selections | C-x m K | Remove selections matching a regex. |
+| next-primary-selection | C-x m n | Make the next selection primary. |
+| previous-primary-selection | C-x m p | Make the previous selection primary. |
+| keep-primary-selection | C-x m , | Keep only the primary selection. |
+| insert-before-selections | C-x m i | Place cursors before the selections. |
+| append-after-selections | C-x m a | Place cursors after the selections. |
+| change-selections | C-x m c | Delete selections and leave insertion cursors. |
 
 ## Process
 | Command                                                                                     | Key bindings | Documentation                                                                         |
