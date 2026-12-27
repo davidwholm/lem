@@ -65,11 +65,15 @@
                        (incf pos))))
         (setf (buffer-value buffer 'last-tree) tree)))))
 
-(defun enable ()
-  (add-hook (variable-value 'after-syntax-scan-hook :buffer (current-buffer))
-            'refresh-pitch))
-
-(add-hook lem-typst-mode:*typst-mode-hook* 'enable)
+(defmethod lem-ext/variable-pitch:configure-mixed-pitch
+    ((mode (eql 'lem-typst-mode:typst-mode)) buffer enabled)
+  (if enabled
+      (progn
+        (add-hook (variable-value 'after-syntax-scan-hook :buffer buffer) 'refresh-pitch)
+        (syntax-scan-region (buffer-start-point buffer) (buffer-end-point buffer)))
+      (progn
+        (remove-hook (variable-value 'after-syntax-scan-hook :buffer buffer) 'refresh-pitch)
+        (clear-pitch buffer))))
 
 (defmethod (setf buffer-major-mode) :before (mode (buffer buffer))
   (when (and (eq (buffer-major-mode buffer) 'lem-typst-mode:typst-mode)
