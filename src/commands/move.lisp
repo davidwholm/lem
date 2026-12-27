@@ -171,11 +171,11 @@ returns POINT on success, or NIL if a buffer boundary is reached."
                       point-column-fn
                       forward-line-fn
                       move-to-column-fn)
-  (if (continue-flag :next-line)
-      (unless (not (null (cursor-saved-column (current-point))))
-        (log:error "asseriton error: (not (null (cursor-saved-column (current-point))))"))
-      (setf (cursor-saved-column (current-point))
-            (funcall point-column-fn (current-point))))
+  ;; The command can be continuing even though a newly created cursor
+  ;; has never moved vertically and has no saved column yet.
+  (unless (and (continue-flag :next-line) (cursor-saved-column (current-point)))
+    (setf (cursor-saved-column (current-point))
+          (funcall point-column-fn (current-point))))
   (unless (prog1 (funcall forward-line-fn (current-point) n)
             (funcall move-to-column-fn (current-point) (cursor-saved-column (current-point))))
     (cond ((plusp n)

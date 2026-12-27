@@ -89,6 +89,8 @@
                                                             "0123456789"
                                                             "------------------")))
         (lem-core::set-window-buffer buffer (lem:current-window))
+        ;; A previous vertical command may have run before these cursors existed.
+        (lem-core:continue-flag :next-line)
         (make-testing-fake-cursors (lem:buffer-point buffer) 2)
         (lem:execute (lem:buffer-major-mode buffer)
                      (make-instance 'lem:move-to-end-of-line)
