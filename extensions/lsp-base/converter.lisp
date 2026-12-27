@@ -138,7 +138,12 @@
         :do (let ((value (slot-value object slot-name))
                   (key (lisp-to-pascal-case (string slot-name))))
               (setf (gethash key hash-table)
-                    (convert-to-json value)))
+                    ;; YASON serializes Lisp NIL as null. Only a declared
+                    ;; boolean tells us unambiguously that NIL means false.
+                    (if (and (null value)
+                             (eq (c2mop:slot-definition-type slot) 'lsp-boolean))
+                        'yason:false
+                        (convert-to-json value))))
         :finally (return hash-table)))
 
 (defmethod convert-to-json ((object string))

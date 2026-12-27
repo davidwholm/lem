@@ -148,3 +148,14 @@
               'editor-error)))
     (testing "returns nil when no error is wanted"
       (ok (null (lem-lsp-mode/lsp-mode::find-workspace "javascript" :errorp nil))))))
+
+(deftest signature-help-encodes-a-boolean
+  (dolist (flag '(nil t))
+    (let* ((context (make-instance 'lsp:signature-help-context
+                                   :trigger-kind 2 :trigger-character ","
+                                   :is-retrigger flag))
+           (json (with-output-to-string (out)
+                   (yason:encode (lem-lsp-base/converter:convert-to-json context) out)))
+           (parsed (lem-lsp-base/yason-utils:parse-json json)))
+      (ok (eq flag (gethash "isRetrigger" parsed :missing)))
+      (ng (gethash "activeSignatureHelp" parsed)))))
