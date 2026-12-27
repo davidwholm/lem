@@ -107,3 +107,34 @@
     (ng (lem:attribute-link attribute) "named, so set")
     (lem:set-attribute-link attribute "https://example.org")
     (ok (equal "https://example.org" (lem:attribute-link attribute)))))
+
+(lem:define-attribute test-fixed-pitch (t :pitch :fixed))
+
+(deftest pitch-is-inherited-unless-overridden
+  (let* ((fixed (lem:ensure-attribute 'test-fixed-pitch))
+         (plain (lem:make-attribute))
+         (variable (lem:make-attribute :pitch :variable)))
+    (ok (null (lem:attribute-pitch plain)))
+    (ok (eq :fixed (lem:attribute-pitch (lem:merge-attribute fixed plain))))
+    (ok (eq :variable (lem:attribute-pitch (lem:merge-attribute fixed variable))))
+    (ng (lem:attribute-equal fixed variable))
+    (ng (= (lem-core::item-content-hash fixed) (lem-core::item-content-hash variable)))
+    (lem:set-attribute variable :italic t)
+    (ok (eq :variable (lem:attribute-pitch variable)))
+    (lem:set-attribute-pitch variable :fixed)
+    (ok (eq :fixed (lem:attribute-pitch variable)))
+    (lem:set-attribute variable :pitch nil)
+    (ok (null (lem:attribute-pitch variable)))))
+
+(deftest pitch-controls-drawing-object-selection
+  (flet ((variable-p (attribute default)
+           (let ((item (lem-core::make-logical-string :string "abc" :attribute attribute)))
+             (typep (first (lem-core::create-drawing-object item default))
+                    'lem-core::variable-text-object))))
+    (lem:with-implementation (make-instance 'lem:implementation :name :pitch-test
+                                                               :support-proportional-text t)
+      (ok (variable-p nil t))
+      (ng (variable-p 'test-fixed-pitch t))
+      (ok (variable-p (lem:make-attribute :pitch :variable) nil)))
+    (lem:with-implementation (make-instance 'lem:implementation :name :cell-test)
+      (ng (variable-p (lem:make-attribute :pitch :variable) nil)))))

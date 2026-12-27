@@ -153,7 +153,34 @@ If cursor is on top then move move WINDOW to the bottom."
       ((= line top) (window-recenter window :line scrolloff :from-bottom t))
       (t (window-recenter window :line nil :from-bottom nil)))))
 
-(defun window-text-measure (window)
+(defun line-pitch-overrides (point)
+  "Return the pitches explicitly requested on POINT's line, or NIL.
+Use source positions so a tab or a multibyte character takes one entry."
+  (let ((pitches nil)
+        (length (length (line-string point)))
+        (row (line-number-at-point point)))
+    (flet ((apply-pitch (attribute start end)
+             (alexandria:when-let* ((attr (ensure-attribute attribute nil))
+                                    (pitch (attribute-pitch attr)))
+               (unless pitches
+                 (setf pitches (make-array length :initial-element nil)))
+               (fill pitches pitch :start start :end end))))
+      (loop for (start end attribute) in (cdr (get-string-and-attributes-at-point point))
+            do (apply-pitch attribute start end))
+      (dolist (overlay (buffer-overlays (point-buffer point)))
+        (let ((start (overlay-start overlay)) (end (overlay-end overlay)))
+          (when (<= (line-number-at-point start) row (line-number-at-point end))
+            (apply-pitch (overlay-attribute overlay)
+                         (if (same-line-p start point) (point-charpos start) 0)
+                         (if (same-line-p end point) (point-charpos end) length))))))
+    pitches))
+
+(defun line-uses-pixel-widths-p (point)
+  (and (support-proportional-text-p (implementation))
+       (or (proportional-text-p (point-buffer point))
+           (find :variable (line-pitch-overrides point)))))
+
+(defun window-text-measure (window &optional (point (window-buffer-point window)))
   "Return how WINDOW's text is measured for wrapping, as values ADVANCE and
 LIMIT.  ADVANCE is a function of a string, an index into it and an x
 position, returning the x after that character, by grapheme cluster (see
@@ -164,26 +191,35 @@ display's own wrapping in separate-objects-by-width and only the text drawn
 proportionally (see proportional-type) is measured by its glyphs: emoji and
 wide characters keep their cells."
   (let* ((buffer (window-buffer window))
-         (tab-size (variable-value 'tab-width :default buffer)))
-    (if (proportional-text-p buffer)
+         (tab-size (variable-value 'tab-width :default buffer))
+         (default (proportional-text-p buffer))
+         (pitches (when (support-proportional-text-p (implementation))
+                    (line-pitch-overrides point))))
+    (if (or default (find :variable pitches))
         (let* ((implementation (implementation))
                (cell-width (lem-if:cell-width implementation))
-               (tab-width (* tab-size (lem-if:char-pixel-width implementation #\Space))))
+               ;; Keep saved columns in the same units across adjacent lines.
+               (unit (if default 1 cell-width)))
           (values (lambda (string index x)
-                    (let ((character (char string index)))
+                    (let* ((character (char string index))
+                           (pitch (and pitches (< index (length pitches)) (aref pitches index)))
+                           (variable (if pitch (eq pitch :variable) default)))
                       (cond ((char= character #\Tab)
-                             (* (1+ (floor x tab-width)) tab-width))
-                            ((and (member (char-type character) '(:latin :other))
+                             (let ((tab-width (* tab-size (/ (if variable
+                                                                 (lem-if:char-pixel-width implementation #\Space)
+                                                                 cell-width)
+                                                             unit))))
+                               (* (1+ (floor x tab-width)) tab-width)))
+                            ((and variable (member (char-type character) '(:latin :other))
                                   (not (grapheme-continuation-p string index)))
-                             (+ x (lem-if:char-pixel-width implementation character)))
+                             (+ x (/ (lem-if:char-pixel-width implementation character) unit)))
                             (t
-                             (+ x (* cell-width (string-char-width string index 0)))))))
-                  ;; Leave room for the wrap character, as
-                  ;; separate-objects-by-width does.
-                  (- (window-view-width window)
-                     (* (+ (window-left-width window)
-                           (char-width (variable-value 'wrap-line-character :default buffer) 0))
-                        (lem-if:cell-width implementation)))))
+                             (+ x (* (/ cell-width unit) (string-char-width string index 0)))))))
+                  (/ (- (window-view-width window)
+                        (* (+ (window-left-width window)
+                              (char-width (variable-value 'wrap-line-character :default buffer) 0))
+                           cell-width))
+                     unit)))
         (values (lambda (string index x)
                   (string-char-width string index x :tab-size tab-size))
                 (1- (window-body-width window))))))
@@ -193,7 +229,7 @@ wide characters keep their cells."
 next line because it is at the end of width."
   (unless (variable-value 'line-wrap :default (window-buffer window))
     (return-from %calc-window-cursor-x (values (point-column point) nil)))
-  (multiple-value-bind (advance width) (window-text-measure window)
+  (multiple-value-bind (advance width) (window-text-measure window point)
     (let* ((charpos (point-charpos point))
            (line    (line-string point))
            (cur-x   0)
@@ -223,10 +259,10 @@ the width past LIMIT, measured with ADVANCE (see window-text-measure)."
             (when (< limit width)
               (return index))))
 
-(defun map-wrapping-line (window string fn)
-  (multiple-value-bind (advance limit) (window-text-measure window)
+(defun map-wrapping-line (window point fn)
+  (multiple-value-bind (advance limit) (window-text-measure window point)
     (loop :with start := 0
-          :for i := (wrap-index string limit advance start)
+          :for i := (wrap-index (line-string point) limit advance start)
           :while i
           :do (funcall fn i)
               (setq start i))))
@@ -262,7 +298,7 @@ negative when the cursor is above the view."
   (assert (eq (point-buffer point) (window-buffer window)))
   (when (variable-value 'line-wrap :default (point-buffer point))
     (map-wrapping-line window
-                       (line-string point)
+                       point
                        (lambda (i)
                          (when (< (point-charpos point) i)
                            (line-offset point 0 i)
@@ -273,7 +309,7 @@ negative when the cursor is above the view."
       point
       (let (previous-charpos)
         (map-wrapping-line window
-                           (line-string point)
+                           point
                            (lambda (i)
                              (cond ((and contain-same-line-p (= i (point-charpos point)))
                                     (line-offset point 0 i)
@@ -321,7 +357,7 @@ negative when the cursor is above the view."
   (loop :with n1 := n
         :do (map-wrapping-line
              window
-             (line-string point)
+             point
              (lambda (i)
                (when (< (point-charpos point) i)
                  (decf n1)
@@ -362,7 +398,7 @@ negative when the cursor is above the view."
                   (pos-ring-push 0)
                   (map-wrapping-line
                    window
-                   (line-string point)
+                   point
                    (lambda (i)
                      (when (and first-line
                                 (< (point-charpos point) i))
@@ -413,9 +449,9 @@ negative when the cursor is above the view."
   (move-to-next-virtual-line point (if n (- n) -1) window))
 
 (defun point-virtual-line-column (point &optional (window (current-window)))
-  (when (proportional-text-p (point-buffer point))
+  (when (line-uses-pixel-widths-p point)
     (return-from point-virtual-line-column
-      (let ((advance (window-text-measure window))
+      (let ((advance (window-text-measure window point))
             (line (line-string point)))
         (with-point ((start point))
           (backward-line-wrap start window t)
@@ -479,8 +515,8 @@ it reached)."
     (count-characters point end)))
 
 (defun move-to-virtual-line-column-1 (point column window)
-  (if (proportional-text-p (point-buffer point))
-      (let ((advance (window-text-measure window)))
+  (if (line-uses-pixel-widths-p point)
+      (let ((advance (window-text-measure window point)))
         (loop :with w := 0
               :while (< w column)
               :do (when (end-line-p point) (return nil))

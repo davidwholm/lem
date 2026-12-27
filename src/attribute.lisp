@@ -44,6 +44,14 @@ ignore it."))
     :initform nil
     :reader attribute-dim
     :documentation "Whether the text is drawn dim (faint).")
+   (pitch
+    :initarg :pitch
+    :initform nil
+    :type (member nil :fixed :variable)
+    :reader attribute-pitch
+    :documentation "Font pitch for text. NIL follows the buffer's variable-pitch
+setting. :FIXED uses the cell font. :VARIABLE requests the proportional font
+on frontends that support it.")
    (link
     :initarg :link
     :initform nil
@@ -79,7 +87,7 @@ ignore it."))
   (setf (getf (attribute-plist attribute) key) value))
 
 (defun make-attribute (&key foreground background reverse bold underline
-                            underline-style italic strikethrough dim link plist)
+                            underline-style italic strikethrough dim pitch link plist)
   (make-instance 'attribute
                  :foreground (or (ensure-color foreground) nil)
                  :background (or (ensure-color background) nil)
@@ -90,6 +98,7 @@ ignore it."))
                  :italic italic
                  :strikethrough strikethrough
                  :dim dim
+                 :pitch pitch
                  :link link
                  :plist plist))
 
@@ -123,6 +132,8 @@ ignore it."))
                                      (attribute-strikethrough under))
                   :dim (or (attribute-dim over)
                            (attribute-dim under))
+                  :pitch (or (attribute-pitch over)
+                             (attribute-pitch under))
                   :link (or (attribute-link over)
                             (attribute-link under))
                   :plist (append (attribute-plist over)
@@ -151,6 +162,8 @@ ignore it."))
                  (attribute-strikethrough attribute2))
              (eq (attribute-dim attribute1)
                  (attribute-dim attribute2))
+             (eq (attribute-pitch attribute1)
+                 (attribute-pitch attribute2))
              (equal (attribute-link attribute1)
                     (attribute-link attribute2))
              ;; (what a frontend draws with: :scale, :image ...)
@@ -164,6 +177,7 @@ ignore it."))
                                      (italic nil italicp)
                                      (strikethrough nil strikethroughp)
                                      (dim nil dimp)
+                                     (pitch nil pitchp)
                                      (link nil linkp))
   "Set ATTRIBUTE's look, as a color theme does. REVERSE, BOLD and UNDERLINE
 are always set. The others are set only when given, so a theme that names
@@ -186,6 +200,8 @@ gives it: `apply-theme' rebuilds each attribute from its definition first."
       (setf (slot-value attribute 'strikethrough) strikethrough))
     (when dimp
       (setf (slot-value attribute 'dim) dim))
+    (when pitchp
+      (setf (slot-value attribute 'pitch) pitch))
     (when linkp
       (setf (slot-value attribute 'link) link))))
 
@@ -207,6 +223,7 @@ every attribute from its definition." slot-name)
   (def set-attribute-italic italic)
   (def set-attribute-strikethrough strikethrough)
   (def set-attribute-dim dim)
+  (def set-attribute-pitch pitch)
   (def set-attribute-link link))
 
 (defun clear-all-attribute-cache ()

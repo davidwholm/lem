@@ -99,7 +99,7 @@ out proportionally when VARIABLE-PITCH."
    (lambda (implementation window)
      (lem:redraw-display :force t)
      (let ((wraps '()))
-       (lem-core::map-wrapping-line window *long-line* (lambda (index) (push index wraps)))
+       (lem-core::map-wrapping-line window (lem:current-point) (lambda (index) (push index wraps)))
        (setf wraps (nreverse wraps))
        (ok (= 1 (length wraps)) "the line wraps once")
        (ok (= (first wraps) (length (row-text implementation 0)))
@@ -147,4 +147,32 @@ out proportionally when VARIABLE-PITCH."
      (declare (ignore implementation))
      (lem:character-offset (lem:current-point) 5)
      (ok (= 5 (lem-core::window-cursor-x window))))
+   :variable-pitch nil))
+
+(deftest mixed-pitch-layout
+  (call-with-proportional-buffer
+   (make-string 90 :initial-element #\i)
+   (lambda (implementation window)
+     (let ((point (lem:current-point)))
+       (lem:make-overlay point (lem:buffer-end-point (lem:current-buffer))
+                         (lem:make-attribute :pitch :fixed))
+       (lem:character-offset point 5)
+       (lem:redraw-display :force t)
+       (ok (= 50 (lem-core::window-cursor-x window)))
+       (ok (= 79 (length (row-text implementation 0))))
+       (lem-core::forward-line-wrap point window)
+       (ok (= 79 (lem:point-charpos point)))
+       (lem-core::set-last-mouse-event
+        (make-instance 'lem-core::mouse-button-down :x 3 :y 0 :pixel-x 37 :pixel-y 5
+                                                   :button :button-1 :clicks 1))
+       (ok (= 4 (lem:point-charpos (lem:get-point-from-window-with-coordinates window 3 0)))))))
+  (call-with-proportional-buffer
+   "iiiiim"
+   (lambda (implementation window)
+     (declare (ignore implementation))
+     (let ((point (lem:current-point)))
+       (lem:put-text-property point (lem:buffer-end-point (lem:current-buffer))
+                              :attribute (lem:make-attribute :pitch :variable))
+       (lem:character-offset point 5)
+       (ok (= 2 (lem-core::window-cursor-x window)))))
    :variable-pitch nil))

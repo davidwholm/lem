@@ -97,10 +97,17 @@ with or the window is undrawn."
             fallback-row))
       fallback-row))
 
+(defun proportional-screen-row-p (window index)
+  (or (proportional-text-p (window-buffer window))
+      (alexandria:when-let ((row (window-screen-row-at-index window index)))
+        (some (lambda (placement)
+                (typep (placement-object placement) 'variable-text-object))
+              (row-placements (screen-row-row row))))))
+
 (defun mouse-event-screen-column (mouse-event window row-index fallback-column)
   "The column that MOUSE-EVENT points at on ROW-INDEX of WINDOW, counted from the top of its view.
 FALLBACK-COLUMN is used when there is no pixel position to walk with or no such row was drawn."
-  (alexandria:if-let ((screen-row (and (not (proportional-text-p (window-buffer window)))
+  (alexandria:if-let ((screen-row (and (not (proportional-screen-row-p window row-index))
                                        (mouse-event-pixel-x mouse-event)
                                        (mouse-event-pixel-y mouse-event)
                                        (window-screen-row-at-index window row-index))))
@@ -121,7 +128,7 @@ that was not drawn, or whose line the buffer no longer has."
            (move-to-next-virtual-line point row window)))
     (alexandria:if-let ((screen-row (window-screen-row-at-index window row)))
       (if (move-to-line point (screen-row-line-number screen-row))
-          (move-to-next-virtual-line point (screen-row-wrap-index screen-row) window)
+          (move-to-next-virtual-line (line-start point) (screen-row-wrap-index screen-row) window)
           (count-from-view-top))
       (count-from-view-top))))
 
@@ -132,11 +139,11 @@ that was not drawn, or whose line the buffer no longer has."
         (when (or within allow-overflow-column)
           drawn)
         (with-point ((point (buffer-point (window-buffer window))))
-          (when (and (not (proportional-text-p (window-buffer window)))
+          (when (and (not (proportional-screen-row-p window y))
                      (move-point-to-row-source point window x y))
             (return-from get-point-from-window-with-coordinates point))
           (move-point-to-screen-row point window y)
-          (let ((moved (move-to-virtual-line-column point (window-column-x window x) window)))
+          (let ((moved (move-to-virtual-line-column point (window-column-x window x point) window)))
             (when (or moved allow-overflow-column)
               point))))))
 
@@ -170,14 +177,15 @@ text, if the event has one and it falls in cell COLUMN; otherwise NIL."
         (when (= column (floor x char-width))
           x)))))
 
-(defun window-column-x (window column)
+(defun window-column-x (window column &optional (point (window-buffer-point window)))
   "Return cell COLUMN of WINDOW as the x move-to-virtual-line-column takes:
 the column itself for monospace text, and a pixel x for proportional text:
 the mouse's, when the last mouse event is in that column, so a click lands
 on the character under the pointer."
-  (if (proportional-text-p (window-buffer window))
-      (or (last-mouse-pixel-x-in-column window column)
-          (* column (lem-if:cell-width (implementation))))
+  (if (line-uses-pixel-widths-p point)
+      (let ((cell (lem-if:cell-width (implementation))))
+        (/ (or (last-mouse-pixel-x-in-column window column) (* column cell))
+           (if (proportional-text-p (window-buffer window)) 1 cell)))
       column))
 
 (defvar *last-dragged-separator* nil)

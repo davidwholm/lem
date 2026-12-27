@@ -482,10 +482,13 @@ since their inner columns are padding rather than buffer positions. sourceless r
                       :string resolved-string :attribute resolved-attribute
                       :type type :within-cursor within-cursor :source source)))))
 
-(defun proportional-type (type proportional)
-  "Return the char-type a text object of TYPE takes: :variable for the
-monospace types when PROPORTIONAL (see proportional-text-p)."
-  (if (and proportional (member type '(:latin :other)))
+(defun proportional-type (type proportional attribute)
+  "Resolve the pitch of ordinary text, leaving special glyphs alone."
+  (if (and (member type '(:latin :other))
+           (case (and attribute (attribute-pitch attribute))
+             (:fixed nil)
+             (:variable (or proportional (support-proportional-text-p (implementation))))
+             (otherwise proportional)))
       :variable
       type))
 
@@ -519,7 +522,7 @@ monospace types when PROPORTIONAL (see proportional-text-p)."
                             object))))
         (t
          (let ((string (item-string item))
-               (attribute (item-attribute item))
+               (attribute (ensure-attribute (item-attribute item) nil))
                (source (and (typep item 'logical-item) (logical-item-source item))))
            (let ((pure (and source (logical-item-pure-p item))))
              (cond ((alexandria:emptyp string)
@@ -539,7 +542,7 @@ monospace types when PROPORTIONAL (see proportional-text-p)."
                           :collect (let ((object (make-object-with-type
                                                   run
                                                   attribute
-                                                  (proportional-type type proportional)
+                                                  (proportional-type type proportional attribute)
                                                   (object-source-for-run
                                                    source
                                                    pos
@@ -596,7 +599,8 @@ what turning a row back into a buffer position needs to know."
            (wrap-line-attribute (variable-value 'wrap-line-attribute :default buffer))
            ;; Proportional text can end anywhere, so leave room for the wrap
            ;; character; monospace text always leaves exactly one cell.
-           (limit (if (proportional-text-p buffer)
+           (limit (if (or (proportional-text-p buffer)
+                          (some (lambda (object) (typep object 'variable-text-object)) objects))
                       (- view-width
                          (object-width (make-letter-object wrap-line-character
                                                            wrap-line-attribute)))
@@ -896,6 +900,7 @@ fingerprint consistent with ATTRIBUTE-EQUAL and avoids stale glyphs
          (mix (attribute-italic item))
          (mix (attribute-strikethrough item))
          (mix (attribute-dim item))
+         (mix (attribute-pitch item))
          (mix (attribute-link item)))
        hash))
     (lem/common/color:color
