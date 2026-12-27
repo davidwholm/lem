@@ -162,6 +162,25 @@ INDENT-QUERY-PATH: Path to indents.scm for tree-sitter based indentation."
     (lem:move-to-bytes p (1+ byte-offset))
     (lem:copy-point p :temporary)))
 
+;;;; Native libraries
+
+;; The pinned tree-sitter-cl checks :unix before :darwin. Both match on
+;; macOS, so CFFI would otherwise try Linux shared objects and stop there.
+#+darwin
+(progn
+  (cffi:define-foreign-library tree-sitter/ffi::tree-sitter
+    (:darwin (:or "libtree-sitter.0.dylib" "libtree-sitter.dylib")))
+  (cffi:define-foreign-library tree-sitter/ffi::ts-wrapper
+    (:darwin "libts-wrapper.dylib")))
+
+(defun library-directories ()
+  "Look for user-installed grammars and wrappers outside the Qlot tree.
+Resolve Lem home at runtime so a saved executable uses the current user's paths."
+  (list* (merge-pathnames "tree-sitter/" (lem-home))
+         #+darwin #P"/opt/homebrew/lib/"
+         #+darwin #P"/usr/local/lib/"
+         cffi:*foreign-library-directories*))
+
 ;;;; Utility Functions
 
 (defun ts-wrapper-available-p ()
@@ -178,8 +197,9 @@ trigger the load attempt here and then check one of its symbols."
   "Check if tree-sitter is available.
 The core library alone is not enough: without libts-wrapper node accessors
 are undefined and syntax scanning would signal an error."
-  (and (ts:tree-sitter-available-p)
-       (ts-wrapper-available-p)))
+  (let ((cffi:*foreign-library-directories* (library-directories)))
+    (and (ts:tree-sitter-available-p)
+         (ts-wrapper-available-p))))
 
 ;;;; Enable tree-sitter for existing modes
 
@@ -198,7 +218,8 @@ are undefined and syntax scanning would signal an error."
   (handler-case
       (progn
         (unless (ts:get-language language)
-          (ts:load-language-from-system language))
+          (let ((cffi:*foreign-library-directories* (library-directories)))
+            (ts:load-language-from-system language)))
         (let ((parser (make-treesitter-parser
                        language
                        :highlight-query-path query-path
