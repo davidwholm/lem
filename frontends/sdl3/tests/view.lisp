@@ -137,3 +137,26 @@ with INITARGS overriding those."
   (ok (= 0 (view:scroll-velocity '((100 . 10)) 100 50)) "one sample has no velocity")
   (ok (= 19/20 (view:next-momentum-velocity 1 19/20 1/50)) "friction slows it")
   (ok (= 0 (view:next-momentum-velocity 1/50 19/20 1/50)) "and stops it when slow"))
+
+(deftest scrolling-past-the-first-line-clears-the-pixel-remainder
+  (lem-fake-interface:with-fake-interface ()
+    (let* ((window (lem:current-window))
+           (old (lem:window-view window))
+           (view (make-view :window window))
+           (display (stub-display))
+           (lem-sdl3::*scroll-keeps-cursor* t))
+      (lem:insert-string (lem:current-point) (format nil "first~%second~%third"))
+      (lem:buffer-start (lem:window-view-point window))
+      (unwind-protect
+           (progn
+             (setf (lem:window-view window) view)
+             (ok (lem-sdl3::scroll-window-by-pixels window display 20))
+             (ok (= 3 (view:view-scroll-offset view)))
+             (ng (lem-sdl3::scroll-window-by-pixels window display -23))
+             (ok (lem:start-buffer-p (lem:window-view-point window)))
+             (ok (zerop (view:view-scroll-offset view)))
+             (ng (lem-sdl3::scroll-window-by-pixels window display -2))
+             (ok (zerop (view:view-scroll-offset view)))
+             (ok (lem-sdl3::scroll-window-by-pixels window display 5))
+             (ok (= 5 (view:view-scroll-offset view))))
+        (setf (lem:window-view window) old)))))

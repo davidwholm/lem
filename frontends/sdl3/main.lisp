@@ -164,10 +164,14 @@ of its buffer, true otherwise."
          (moved t))
     (unless (zerop lines)
       (if *scroll-keeps-cursor*
-          (lem:scroll-view window lines)
+          (setf moved (lem:scroll-view window lines))
           (lem:with-current-window window
             (lem:call-command (lem:find-command "scroll-down") lines)))
-      (when (equal anchor (view-point-anchor window))
+      ;; When the requested move overshoots, FLOOR has already left a
+      ;; positive remainder. Discard it even if we did move several lines.
+      (when (or (not moved)
+                (equal anchor (view-point-anchor window))
+                (and (not *scroll-keeps-cursor*) (< (+ (car anchor) lines) 1)))
         (setf (view:view-scroll-offset view) 0
               moved nil)))
     (setf (view:view-scroll-anchor view) (view-point-anchor window))
