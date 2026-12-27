@@ -93,13 +93,18 @@
     table)
   "Syntax table for Typst mode.")
 
+(defun typst-query-path (name)
+  "Prefer queries installed alongside a custom Typst grammar."
+  (or (probe-file (merge-pathnames (format nil "tree-sitter/typst-~A.scm" name)
+                                   (lem-home)))
+      (asdf:system-relative-pathname :lem-typst-mode
+                                     (format nil "tree-sitter/~A.scm" name))))
+
 (defun tree-sitter-query-path ()
-  "Return the path to the tree-sitter highlight query for Typst."
-  (asdf:system-relative-pathname :lem-typst-mode "tree-sitter/highlights.scm"))
+  (typst-query-path "highlights"))
 
 (defun tree-sitter-indent-path ()
-  "Return the path to the tree-sitter indent query for Typst."
-  (asdf:system-relative-pathname :lem-typst-mode "tree-sitter/indents.scm"))
+  (typst-query-path "indents"))
 
 (defun typst-typstyle (buf)
   "Format file in place using typstyle."

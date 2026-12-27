@@ -4,6 +4,7 @@
                "lem-lsp-mode")
   :serial t
   :components ((:file "typst-mode")
+               (:file "pitch")
                (:file "lsp-config")
                (:module "preview" 
                 :serial t

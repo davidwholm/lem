@@ -132,3 +132,21 @@ See reference @intro for details.
     (ok (lem:get-command 'lem-typst-mode/preview/preview:typst-preview-stop))
     (ok (lem:get-command 'lem-typst-mode/preview/preview:typst-set-preview-root))
     (ok (lem:get-command 'lem-typst-mode/preview/preview:typst-export-file))))
+
+(deftest mixed-pitch-typst
+  (if (and (lem-tree-sitter:tree-sitter-available-p)
+           (lem-tree-sitter:enable-tree-sitter-for-mode
+            *typst-syntax-table* "typst" (lem-typst-mode::tree-sitter-query-path)
+            :indent-query-path (lem-typst-mode::tree-sitter-indent-path)))
+      (with-typst-buffer (buffer "Héllo $x$ #emph[words $y$] `code`")
+        (with-current-buffer buffer (lem-typst-mode/pitch::enable))
+        (let ((start (buffer-start-point buffer)) (end (buffer-end-point buffer)))
+          (syntax-scan-region start end)
+          (flet ((code-runs ()
+                   (loop for overlay in (reverse (buffer-overlays buffer))
+                         when (eq :fixed (attribute-pitch (overlay-attribute overlay)))
+                           collect (points-to-string (overlay-start overlay) (overlay-end overlay)))))
+            (ok (equal '("$x$" "#emph[" "$y$]" "`code`") (code-runs)))
+            (syntax-scan-region start end)
+            (ok (= 4 (length (code-runs))) "rescanning does not accumulate overlays"))))
+      (skip "Requires a native Typst grammar")))
