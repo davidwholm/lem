@@ -926,6 +926,9 @@ Call it on the main thread."
 
 (defun set-hints ()
   "Set SDL hints.  Must run before SDL_Init."
+  ;; Letter keys are repeatable commands in modes such as directory-mode.
+  #+darwin
+  (ffi:set-hint "SDL_MAC_PRESS_AND_HOLD" "0")
   ;; The user's preference; SDL expects "0" or "1".
   (ffi:set-hint "SDL_VIDEO_MAC_FULLSCREEN_SPACES"
                 (if (lem:config :darwin-use-native-fullscreen) "1" "0"))
