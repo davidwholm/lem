@@ -115,7 +115,7 @@ whose velocity the glide starts with.")
 the animation settles in about ten frames.")
 
 (defvar *smooth-scroll* t
-  "When true, the mouse wheel and trackpad scroll a window with a modeline
+  "When true, the mouse wheel and trackpad scroll ordinary editor windows
 by pixels, including fractions of a line, instead of by whole lines.")
 
 (defun view-point-anchor (window)
@@ -136,7 +136,7 @@ draws its own content scrolls with its own scroll commands instead."
   (let ((view (lem:window-view window)))
     (and *smooth-scroll*
          (typep view 'view:view)
-         (view:view-use-modeline view)
+         (view:view-scrollable-p view)
          (not (custom-rendered-buffer-p window (lem:window-buffer window))))))
 
 (defun notch-pixels (display notches)
@@ -284,16 +284,16 @@ are on the trackpad again."
 
 (defun scrolled-char-y (display char-x char-y pixel-y)
   "Return the cell row under the pointer at PIXEL-Y (an editor pixel, see
-display:editor-pixel-y), for a window with a modeline drawn as
+display:editor-pixel-y), for a scrollable window drawn as
 view:render-view-texture-to-display draws it: its body
-shifted up by the scroll offset, and its modeline at the bottom edge of the
+shifted up by the scroll offset, and any modeline at the bottom edge of the
 view, which can be past its last cell.  CHAR-X and CHAR-Y are the cell
 position SDL's coordinates give; other windows keep CHAR-Y."
   (let ((window (lem:focus-window-position (lem:current-frame) char-x char-y)))
     (if (null window)
         char-y
         (let ((view (lem:window-view window)))
-          (if (not (and (typep view 'view:view) (view:view-use-modeline view)))
+          (if (not (and (typep view 'view:view) (view:view-scrollable-p view)))
               char-y
               (destructuring-bind (view-y body-height)
                   (ffi:in-main-thread ()
@@ -1174,7 +1174,9 @@ keeping its cell size."
                                    0
                                    0
                                    width
-                                   (- height (display:display-char-height display))))
+                                   (if (view:view-use-modeline view)
+                                       (- height (display:display-char-height display))
+                                       height)))
         (render (view:view-texture view)
                 (view:view-window view)
                 (lem:window-buffer (view:view-window view)))

@@ -40,6 +40,7 @@
    :add-scroll-delta
    :next-scroll-step
    :view-use-modeline
+   :view-scrollable-p
    :view-texture
    :sync-texture))
 (in-package :lem-sdl3/view)
@@ -86,6 +87,11 @@ its cell height.")
    (use-modeline
     :initarg :use-modeline
     :reader view-use-modeline)
+   (scrollable-p
+    :initarg :scrollable-p
+    :initform nil
+    :reader view-scrollable-p
+    :documentation "Whether the text body supports pixel scrolling.")
    (texture
     :initarg :texture
     :initform nil
@@ -180,17 +186,12 @@ reaches the right or bottom edge (see edge-extra)."
               (+ height extra-y)))))
 
 (defun overscan-rows (view)
-  "How many rows past its last one VIEW's texture holds.  A view with a
-modeline draws the modeline at its bottom edge and its body above it, so the
-body can show lines below its last whole row: in the pixels past its last
-cell (see edge-extra) and while it is scrolled by part of a line.  Each of
-those is less than a row, so two rows cover both."
-  (if (view-use-modeline view) 2 0))
+  "Reserve one row for the fractional scroll offset and another for the
+pixels past the last full cell at the display edge (see edge-extra)."
+  (if (or (view-scrollable-p view) (view-use-modeline view)) 2 0))
 
 (defun view-render-height (view display)
-  "Return the height in pixels lem-core draws VIEW in: its layout height plus
-the overscan row (see overscan-rows).  The modeline goes at the bottom of it,
-below the overscan row."
+  "Height drawn by lem-core, including overscan above any modeline."
   (+ (nth-value 1 (view-layout-size view display))
      (* (overscan-rows view) (display:display-char-height display))))
 
@@ -295,6 +296,9 @@ size it in pixels instead (see view-pixel-rect)."
                              :pixel-y pixel-y
                              :pixel-width pixel-width
                              :pixel-height pixel-height
+                             :scrollable-p (not (or (lem:floating-window-p window)
+                                                    (lem:attached-window-p window)
+                                                    (lem:header-window-p window)))
                              :use-modeline use-modeline)))
     (replace-texture view display)
     view))
@@ -368,16 +372,12 @@ on DISPLAY's current render target."
                                    dest-rect))))
 
 (defun view-body-height (view display)
-  "Return the height in pixels VIEW's body takes on DISPLAY: everything above
-its modeline, which sits at the bottom edge of its rectangle."
+  "The visible text height, excluding a per-window modeline if present."
   (- (nth-value 3 (view-pixel-rect view display))
-     (display:display-char-height display)))
+     (if (view-use-modeline view) (display:display-char-height display) 0)))
 
 (defun render-view-texture-to-display (view display)
-  "Composite VIEW's texture onto DISPLAY's texture.  A view with overscan
-rows is copied in two parts: the body, shifted up by the scroll offset, and
-the modeline at the bottom edge, so it follows the edge pixel by pixel while
-the body's rows fill the space above it."
+  "Shift the text body by the scroll offset, keeping any modeline fixed."
   (lem-sdl3/ffi:set-render-target (display:display-renderer display) (display:display-texture display))
   (multiple-value-bind (x y width height) (view-pixel-rect view display)
     (if (zerop (overscan-rows view))
@@ -388,9 +388,10 @@ the body's rows fill the space above it."
                            (view-scroll-offset view)
                            0)))
           (copy-texture-rect display (view-texture view) offset x y width body-height)
-          (copy-texture-rect display (view-texture view)
-                             (- (view-render-height view display) char-height)
-                             x (+ y body-height) width char-height)))))
+          (when (view-use-modeline view)
+            (copy-texture-rect display (view-texture view)
+                               (- (view-render-height view display) char-height)
+                               x (+ y body-height) width char-height))))))
 
 (defun refresh-all-view-textures (display)
   "Recreate the SDL texture backing every live view at the current

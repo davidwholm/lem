@@ -115,7 +115,25 @@ with INITARGS overriding those."
         "at the bottom edge the body takes the pixels past the last cell"))
   (let ((display (stub-display))
         (view (make-view)))
-    (ok (= 68 (view:view-render-height view display)) "no modeline, no overscan row")))
+    (ok (= 68 (view:view-render-height view display)) "no overscan for a non-scrolling view")))
+
+(deftest merged-modeline-scrolls-the-entire-body
+  (let ((display (stub-display))
+        (view (make-view :scrollable-p t)))
+    (ok (= 102 (view:view-render-height view display)))
+    (ok (equal (multiple-value-list (view:view-texture-size view display)) '(90 102)))
+    (ok (equal (pixel-rect view) '(18 51 90 68)))
+    (ok (= 68 (view:view-body-height view display)) "no row reserved for a modeline")
+    (ok (= 0 (view:add-scroll-delta view 8 17)))
+    (ok (= 8 (view:view-scroll-offset view)))
+    (ok (= 1 (view:add-scroll-delta view 12 17)))
+    (ok (= 3 (view:view-scroll-offset view)))
+    (ok (= -1 (view:add-scroll-delta view -5 17)))
+    (ok (= 15 (view:view-scroll-offset view))))
+  (let ((display (stub-display :width 905 :height 690))
+        (view (make-view :x 90 :y 36 :scrollable-p t)))
+    (ok (= 78 (view:view-body-height view display)) "include the partial bottom cell")
+    (ok (= 102 (view:view-render-height view display)))))
 
 (deftest scroll-animation-steps-ease-out-and-add-up
   (let ((steps (loop :with remaining := 99

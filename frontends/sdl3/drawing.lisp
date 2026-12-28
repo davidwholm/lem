@@ -750,9 +750,9 @@ cell each time another column fits."
 
 (defun clear-below-layout (display view)
   "Fill the strip of VIEW's texture below the area lem-core lays lines out
-in with the background colour.  Only a view without a modeline has one to
-fill; a modeline's background covers it."
-  (unless (view:view-use-modeline view)
+in with the background colour. Leave the overscan rows of scrollable
+views intact, including those with a merged modeline."
+  (unless (or (view:view-use-modeline view) (view:view-scrollable-p view))
     (let ((layout-height (nth-value 1 (view:view-layout-size view display))))
       (multiple-value-bind (width height) (texture-size view display)
         (when (< layout-height height)
