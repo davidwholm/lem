@@ -56,10 +56,24 @@ The tests need the SDL3 libraries but no window:
 
 ## Configuration
 
-The SDL3 frontend reads the same settings as the SDL2 frontend
-(`:sdl2-font-size`, `:sdl2-normal-font`, `:sdl2-bold-font`,
-`:sdl2-cjk-normal-font`, `:sdl2-cjk-bold-font`, `:sdl2-emoji-font`), so an
-existing configuration applies unchanged.
+Set the editor family, unscaled size and UI family with `lem:config`.
+For example, evaluate these forms once and restart Lem. The display reads
+the saved settings before it loads your init file.
+
+```common-lisp
+(setf (lem:config :sdl3-font) "Aporetic Serif Mono"
+      (lem:config :sdl3-font-size) 20
+      (lem:config :sdl3-variable-pitch-font) "Aporetic Serif")
+```
+
+A family name uses the system font lookup for Regular and Bold. You can
+also give a font file path. A single file is used for both weights unless
+you set `:sdl3-bold-font` to a separate file. If a face cannot be found,
+Lem tries `:sdl2-normal-font` or `:sdl2-bold-font`, then bundled Noto Sans Mono.
+
+Zoom saves the size in `:sdl3-font-size`. When unset, Lem reads `:font-size`
+and then `:sdl2-font-size`. The existing `:sdl2-cjk-normal-font`,
+`:sdl2-cjk-bold-font` and `:sdl2-emoji-font` settings still apply.
 
 ### Fallback fonts
 

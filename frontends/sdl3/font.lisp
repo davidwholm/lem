@@ -4,6 +4,9 @@
                 :get-resource-pathname
                 :find-resource-pathname)
   (:export :default-font-size
+           :configured-font-size
+           :configured-font-file
+           :resolve-font-file
            :font
            :font-latin-normal-font
            :font-latin-bold-font
@@ -138,8 +141,27 @@ role lists candidates in order; the first that exists is used.")
   ;; text with, in fallback order; see font-shaping-chain.
   (shaping-chains (make-hash-table)))
 
+(defun configured-font-size ()
+  "The unscaled editor size, with the original settings as fallbacks."
+  (or (lem:config :sdl3-font-size)
+      (lem:config :font-size)
+      (lem:config :sdl2-font-size)
+      *default-font-size*))
+
+(defun resolve-font-file (family style)
+  (or #+darwin (lem-darwin/fonts:find-font-file family style)
+      (lem-if:get-font-by-name-and-style family style)))
+
+(defun configured-font-file (value style)
+  "Accept a native file name or an installed family. Missing fonts fall
+through to the next configured or bundled face."
+  (when value
+    (ignore-errors
+      (or (uiop:file-exists-p (if (stringp value) (uiop:parse-native-namestring value) value))
+          (and (stringp value) (resolve-font-file value style))))))
+
 (defun save-font-size (font-config &optional (ratio 1))
-  (setf (lem:config :sdl2-font-size)
+  (setf (lem:config :sdl3-font-size)
         (round (/ (font-config-size font-config) ratio))))
 
 (defgeneric platform-default-font-file (platform role)
@@ -170,7 +192,7 @@ else LATIN-FILE (no colour emoji, but Lem still starts)."
       (find-resource-pathname "resources/fonts/NotoColorEmoji.ttf")
       latin-file))
 
-(defun make-font-config (&key (size (lem:config :sdl2-font-size *default-font-size*))
+(defun make-font-config (&key (size (configured-font-size))
                               latin-normal-file
                               latin-bold-file
                               cjk-normal-file
@@ -183,16 +205,20 @@ else LATIN-FILE (no colour emoji, but Lem still starts)."
   ;; out of a packaged build (see *mac-default-font-files*).  Defaults are
   ;; computed only when nothing is configured, so a user's font settings
   ;; never cost a file lookup.
-  (let* ((latin-normal-file
+  (let* ((family (lem:config :sdl3-font))
+         (latin-normal-file
            (or latin-normal-file
+               (configured-font-file family "Regular")
                (lem:config :sdl2-normal-font)
                (get-resource-pathname "resources/fonts/NotoSansMono-Regular.ttf")))
          (latin-bold-file
            (or latin-bold-file
+               (configured-font-file (lem:config :sdl3-bold-font) "Bold")
+               (configured-font-file family "Bold")
                (lem:config :sdl2-bold-font)
                (get-resource-pathname "resources/fonts/NotoSansMono-Bold.ttf"))))
     (%make-font-config
-     :size (lem:config :font-size (or size *default-font-size*))
+     :size (or size *default-font-size*)
      :latin-normal-file latin-normal-file
      :latin-bold-file latin-bold-file
      :cjk-normal-file (or cjk-normal-file

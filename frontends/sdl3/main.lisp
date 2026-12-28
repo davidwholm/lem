@@ -1263,7 +1263,7 @@ keeping its cell size."
       (let* ((font-config (display:display-font-config display))
              (ratio (round (first (display:display-scale display))))
              (scaled-size (* ratio size)))
-        (setf (lem:config :sdl2-font-size) size)
+        (setf (lem:config :sdl3-font-size) size)
         (display:change-font
          display
          (change-size font-config scaled-size)

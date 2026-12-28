@@ -152,6 +152,15 @@
            (ok surface)
            (lem-sdl3/ffi:destroy-surface surface)))))))
 
+(defun bundled-latin-config (size fallbacks)
+  "Use fixed glyph coverage even when the user has selected another family."
+  (font:make-font-config
+   :size size :system-fallback nil :fallback-files fallbacks
+   :latin-normal-file (lem-sdl3/resource:get-resource-pathname
+                       "resources/fonts/NotoSansMono-Regular.ttf")
+   :latin-bold-file (lem-sdl3/resource:get-resource-pathname
+                     "resources/fonts/NotoSansMono-Bold.ttf")))
+
 (deftest configured-fallback-fonts-cover-missing-glyphs
   ;; Braille (U+2800..U+28FF) is in the bundled FreeMono only, not in the
   ;; latin, CJK or emoji fonts.
@@ -160,15 +169,14 @@
                       "resources/fonts/FreeMono.ttf")))
       (testing "without the fallback the glyph is missing"
         (call-with-font
-         (font:make-font-config :size 14 :system-fallback nil :fallback-files '())
+         (bundled-latin-config 14 '())
          (lambda (font)
            (ng (has-glyph-p (font:font-latin-normal-font font) #\⠿))
            (ng (has-glyph-p (font:font-cjk-normal-font font) #\⠿))
            (ok (null (font:font-fallback-fonts font))))))
       (testing "with it, every text font can draw the glyph"
         (call-with-font
-         (font:make-font-config :size 14 :system-fallback nil
-                                :fallback-files (list free-mono))
+         (bundled-latin-config 14 (list free-mono))
          (lambda (font)
            (ok (= 1 (length (font:font-fallback-fonts font))))
            (dolist (ttf-font (list (font:font-latin-normal-font font)
@@ -278,7 +286,7 @@
   (if (and (lem-sdl3/ffi-freetype:available-p) (lem-sdl3/ffi-harfbuzz:available-p))
       (with-ttf ()
         (call-with-font
-         (font:make-font-config :size 14 :system-fallback nil :fallback-files '())
+         (bundled-latin-config 14 '())
          (lambda (font)
            (let ((latin (font:font-shaping-chain font (font:font-latin-normal-font font)))
                  (cjk (font:font-shaping-chain font (font:font-cjk-normal-font font))))
@@ -299,8 +307,7 @@
     (let ((free-mono (lem-sdl3/resource:get-resource-pathname
                       "resources/fonts/FreeMono.ttf")))
       (call-with-font
-       (font:make-font-config :size 28 :system-fallback nil
-                              :fallback-files (list free-mono))
+       (bundled-latin-config 28 (list free-mono))
        (lambda (font)
          (let* ((latin (font:font-latin-normal-font font))
                 (cjk (font:font-cjk-normal-font font))
@@ -329,7 +336,7 @@
   ;; where a full-width glyph is one cell wide.
   (with-ttf ()
     (call-with-font
-     (font:make-font-config :size 28 :system-fallback nil :fallback-files '())
+     (bundled-latin-config 28 '())
      (lambda (font)
        (flet ((advance (ttf-font)
                 (nth-value 4 (lem-sdl3/ffi:glyph-metrics ttf-font #\★))))
@@ -409,4 +416,48 @@ only the two NotoSansMono fonts, as in the packaged Lem.app."
       (let ((files (font:get-font-list (lem-sdl3/platform:get-platform))))
         (ok (find "Menlo.ttc" files :test (lambda (name file) (search name file)))
             "Menlo is listed")
-        (ok (every #'probe-file files) "every listed file exists"))))
+        ;; Core Text returns native paths, including literal [wght] in variable fonts.
+        (ok (every (lambda (file) (probe-file (uiop:parse-native-namestring file))) files)
+            "every listed file exists"))))
+
+(defun config-with-settings (&rest settings)
+  "Build a font configuration without reading or writing user preferences."
+  (sb-int:encapsulate 'lem:config 'font-test
+                      (lambda (original key &optional default)
+                        (declare (ignore original))
+                        (getf settings key default)))
+  (unwind-protect (font:make-font-config)
+    (sb-int:unencapsulate 'lem:config 'font-test)))
+
+(deftest editor-font-settings
+  (let* ((defaults (config-with-settings))
+         (regular (font::font-config-latin-normal-file defaults))
+         (bold (font::font-config-latin-bold-file defaults))
+         (legacy (config-with-settings :sdl2-font-size 17 :sdl2-normal-font bold
+                                       :sdl2-bold-font regular))
+         (new (config-with-settings :sdl3-font (namestring regular)
+                                    :sdl3-bold-font bold :sdl3-font-size 19
+                                    :sdl2-normal-font bold :sdl2-bold-font regular
+                                    :sdl2-font-size 17 :font-size 18))
+         (missing (config-with-settings :sdl3-font #p"/no-such-font/lem-missing.ttf")))
+    (ok (= 17 (font:font-config-size legacy)))
+    (ok (equal bold (font::font-config-latin-normal-file legacy)))
+    (ok (equal regular (font::font-config-latin-bold-file legacy)))
+    (ok (= 19 (font:font-config-size new)))
+    (ok (uiop:pathname-equal regular (font::font-config-latin-normal-file new)))
+    (ok (uiop:pathname-equal bold (font::font-config-latin-bold-file new)))
+    (ok (equal regular (font::font-config-latin-normal-file missing)))
+    (ok (equal bold (font::font-config-latin-bold-file missing)))))
+
+(deftest editor-font-family
+  (sb-int:encapsulate 'font:resolve-font-file 'family-test
+                      (lambda (original family style)
+                        (declare (ignore original))
+                        (when (equal family "Test Family")
+                          (cond ((equal style "Regular") #p"/regular.ttf")
+                                ((equal style "Bold") #p"/bold.ttf")))))
+  (unwind-protect
+       (let ((config (config-with-settings :sdl3-font "Test Family")))
+         (ok (equal #p"/regular.ttf" (font::font-config-latin-normal-file config)))
+         (ok (equal #p"/bold.ttf" (font::font-config-latin-bold-file config))))
+    (sb-int:unencapsulate 'font:resolve-font-file 'family-test)))
